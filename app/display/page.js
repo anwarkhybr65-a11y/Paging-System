@@ -136,15 +136,26 @@ export default function DisplayPage() {
 
   function armCallLoop(ticketNumber, clinicName, ticketId) {
     stopCallLoop(ticketId);
-    const loop = { cancelled: false, timer: null, startedAt: Date.now() };
+    const loop = { cancelled: false, timer: null, startedAt: Date.now(), plays: 1 };
     callLoops.current.set(ticketId, loop);
     const schedule = () => {
       if (loop.cancelled || callLoops.current.get(ticketId) !== loop) return;
+      if (loop.plays >= 4) {
+        stopCallLoop(ticketId);
+        return;
+      }
       loop.timer = setTimeout(async () => {
         if (loop.cancelled || callLoops.current.get(ticketId) !== loop) return;
         const played = Boolean(await playCallAnnouncement(ticketNumber, clinicName));
         if (loop.cancelled || callLoops.current.get(ticketId) !== loop) return;
-        if (played) showCallOverlay(ticketNumber, clinicName);
+        if (played) {
+          loop.plays += 1;
+          showCallOverlay(ticketNumber, clinicName);
+        }
+        if (loop.plays >= 4) {
+          stopCallLoop(ticketId);
+          return;
+        }
         schedule();
       }, 20000);
     };
