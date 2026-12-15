@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock3 } from "lucide-react";
 import { clinicNameOf, displayImageUrl, ensurePocketBase, localDateKey, pb, ticketsOnLocalDate, todayDateKey, TICKET_STATUS } from "@/lib/pb";
-import { armDisplayAudio, playCallAnnouncement } from "@/lib/sounds";
+import { armDisplayAudio, playCallAnnouncement, primeDisplayAudio, watchDisplayAudio } from "@/lib/sounds";
 import { BrandMark } from "../BrandMark";
 
 const DISPLAY_SLOTS = [
@@ -54,6 +54,7 @@ export default function DisplayPage() {
   const [clinics, setClinics] = useState([]);
   const [isNewCall, setIsNewCall] = useState(false);
   const [overlayCall, setOverlayCall] = useState(null);
+  const [soundReady, setSoundReady] = useState(false);
   const [images, setImages] = useState([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const overlayTimer = useRef(null);
@@ -65,6 +66,7 @@ export default function DisplayPage() {
   const lastCallKey = useRef("");
   const lastAnnouncedId = useRef("");
   const announcedCalledAt = useRef(new Map());
+  const clinicsRef = useRef([]);
   const latestUpdate = useRef("");
   const primed = useRef(false);
 
@@ -75,6 +77,7 @@ export default function DisplayPage() {
     }
   }
   const clock = useClock();
+  clinicsRef.current = clinics;
 
   const currentImage = images[currentImageIndex] || null;
   const imageSrc = currentImage ? displayImageUrl(currentImage) : "";
@@ -205,9 +208,10 @@ export default function DisplayPage() {
       lastCallKey.current = callKey;
       return;
     }
-    let clinicName = clinicNameOf(record) || "العيادة";
+    const knownClinic = clinicsRef.current.find((clinic) => clinic.id === record.clinic_id);
+    let clinicName = record.expand?.clinic_id?.name || knownClinic?.name || clinicNameOf(record) || "العيادة";
     let calledAt = record.called_at || "";
-    if (!record.expand?.clinic_id) {
+    if (!record.expand?.clinic_id && !knownClinic?.name) {
       try {
         const updatedTicket = await Promise.race([
           pb.collection("tickets").getOne(record.id, { expand: "clinic_id" }),
@@ -229,8 +233,8 @@ export default function DisplayPage() {
   }
 
   useEffect(() => {
+    let cancelled = false;
     const replay = () => {
-      armDisplayAudio();
       const pending = unheardCall.current;
       if (!pending || pending.playing) return;
       pending.playing = true;
@@ -242,15 +246,28 @@ export default function DisplayPage() {
         } else pending.playing = false;
       });
     };
-    window.addEventListener("pointerdown", replay, true);
-    window.addEventListener("keydown", replay, true);
-    window.addEventListener("touchstart", replay, true);
-    const timer = setInterval(replay, 2000);
+    const markReady = () => {
+      if (cancelled) return;
+      setSoundReady(true);
+      replay();
+    };
+    const stopWatch = watchDisplayAudio(markReady);
+    armDisplayAudio();
+    primeDisplayAudio();
+    const unlock = () => {
+      primeDisplayAudio().then((ok) => {
+        if (ok) markReady();
+      });
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    window.addEventListener("touchstart", unlock, true);
     return () => {
-      window.removeEventListener("pointerdown", replay, true);
-      window.removeEventListener("keydown", replay, true);
-      window.removeEventListener("touchstart", replay, true);
-      clearInterval(timer);
+      cancelled = true;
+      stopWatch();
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      window.removeEventListener("touchstart", unlock, true);
     };
   }, []);
 
@@ -347,7 +364,7 @@ export default function DisplayPage() {
   }, [images]);
 
   return (
-    <main className="display-screen h-screen w-screen overflow-hidden bg-display font-sans text-white" dir="rtl">
+    <main className="display-screen relative h-screen w-screen overflow-hidden bg-display font-sans text-white" dir="rtl">
       <div className="flex h-full w-full flex-row">
         <aside className="flex h-full w-[clamp(22rem,34vw,40rem)] shrink-0 flex-col border-sky-900/60 bg-[#143140] p-5 lg:border-l xl:p-6">
           <header className="mb-4 flex items-center justify-between gap-3">
@@ -410,6 +427,17 @@ export default function DisplayPage() {
           ) : null}
         </section>
       </div>
+      {soundReady ? null : (
+        <button
+          type="button"
+          className="absolute inset-0 z-30 flex cursor-pointer flex-col items-center justify-center bg-[#0b1c24]/90 p-8 text-center"
+        >
+          <p className="text-4xl font-black sm:text-5xl">اضغط الشاشة لتفعيل الصوت</p>
+          <p className="mt-4 max-w-2xl text-xl text-sky-100 sm:text-2xl">
+            ضغطة واحدة فقط. بعد ذلك يشتغل النداء لوحده حتى إغلاق الشاشة.
+          </p>
+        </button>
+      )}
     </main>
   );
 }
