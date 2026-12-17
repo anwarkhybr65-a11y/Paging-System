@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Archive } from "lucide-react";
-import { ensurePocketBase, filterTicketsByDate, pb } from "@/lib/pb";
+import { createdOnLocalDayFilter, ensurePocketBase, filterTicketsByDate, pb } from "@/lib/pb";
 import { ArchiveToolbar, useWorkDay } from "../../ArchiveToolbar";
 import { TicketStats, TicketsFlowTable } from "../../TicketsFlowTable";
 import { BrandMark } from "../../BrandMark";
@@ -32,6 +32,7 @@ export default function AdminArchivePage() {
       try {
         await ensurePocketBase();
         const records = await pb.collection("tickets").getFullList({
+          ...(archiveDate ? { filter: createdOnLocalDayFilter(archiveDate) } : {}),
           sort: "-created",
           expand: "clinic_id,doctor",
         });
@@ -42,7 +43,7 @@ export default function AdminArchivePage() {
     }
 
     loadTickets();
-    const timer = setInterval(loadTickets, 4000);
+    const timer = setInterval(loadTickets, archiveDate ? 15000 : 60000);
     const subscription = pb.collection("tickets").subscribe("*", loadTickets);
 
     return () => {
@@ -55,13 +56,13 @@ export default function AdminArchivePage() {
         })
         .catch(() => {});
     };
-  }, []);
+  }, [archiveDate]);
 
   const archivedTickets = filterTicketsByDate(tickets, archiveDate);
 
   return (
     <main className="min-h-screen bg-linear-to-b from-sky-50 via-offwhite to-offwhite px-4 py-8" dir="rtl">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <BrandMark size="sm" />

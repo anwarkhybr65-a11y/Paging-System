@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Clock3 } from "lucide-react";
-import { clinicNameOf, displayImageUrl, ensurePocketBase, localDateKey, pb, ticketsOnLocalDate, todayDateKey, TICKET_STATUS } from "@/lib/pb";
+import { clinicNameOf, createdOnLocalDayFilter, displayImageUrl, ensurePocketBase, localDateKey, localDayRange, pb, ticketsOnLocalDate, todayDateKey, TICKET_STATUS } from "@/lib/pb";
 import { armDisplayAudio, playCallAnnouncement, primeDisplayAudio, watchDisplayAudio } from "@/lib/sounds";
 import { BrandMark } from "../BrandMark";
 
@@ -95,20 +95,21 @@ export default function DisplayPage() {
 
   async function fetchQueue() {
     await ensurePocketBase();
+    const today = todayDateKey();
+    const { start, end } = localDayRange(today);
     const [calling, called, clinicRecords] = await Promise.all([
       pb.collection("tickets").getFullList({
-        filter: `status = "${TICKET_STATUS.calling}"`,
+        filter: `status = "${TICKET_STATUS.calling}" && ${createdOnLocalDayFilter(today)}`,
         sort: "-updated",
         expand: "clinic_id",
       }),
       pb.collection("tickets").getFullList({
-        filter: `called_at != ""`,
+        filter: `called_at >= "${start}" && called_at < "${end}"`,
         sort: "-called_at",
         expand: "clinic_id",
       }),
       pb.collection("clinics").getFullList({ sort: "name" }),
     ]);
-    const today = todayDateKey();
     return {
       calling: ticketsOnLocalDate(calling),
       called: called.filter((ticket) => localDateKey(ticket.called_at) === today),
@@ -337,7 +338,7 @@ export default function DisplayPage() {
     }
 
     connectDisplay();
-    const poll = setInterval(() => applyQueue(true), 2500);
+    const poll = setInterval(() => applyQueue(true), 15000);
 
     return () => {
       cancelled = true;

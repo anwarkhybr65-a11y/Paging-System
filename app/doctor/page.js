@@ -4,6 +4,7 @@ import { Building2, DoorOpen, LogOut, Megaphone, RefreshCcw, Users } from 'lucid
 import {
   callingFilter,
   ensurePocketBase,
+  createdOnLocalDayFilter,
   filterTicketsByDate,
   formatDateTime,
   localDateKey,
@@ -105,16 +106,17 @@ export default function DoctorPage() {
     async function refreshQueue() {
       try {
         await ensurePocketBase();
+        const todayFilter = createdOnLocalDayFilter();
         const waiting = await pb.collection('tickets').getFullList({
-          filter: waitingFilter(selectedClinic),
+          filter: `${waitingFilter(selectedClinic)} && ${todayFilter}`,
           sort: 'created',
         });
         const calling = await pb.collection('tickets').getList(1, 1, {
-          filter: callingFilter(selectedClinic),
+          filter: `${callingFilter(selectedClinic)} && ${todayFilter}`,
           sort: '-updated',
         });
         const clinicRows = await pb.collection('tickets').getFullList({
-          filter: `clinic_id = "${selectedClinic}"`,
+          filter: `clinic_id = "${selectedClinic}" && ${todayFilter}`,
           sort: '-created',
           expand: 'clinic_id,doctor',
         });
@@ -152,13 +154,15 @@ export default function DoctorPage() {
       await refreshQueue();
       if (cancelled) return;
       unsubTickets = await pb.collection('tickets').subscribe('*', async (event) => {
-        maybePlayReturning(event?.record);
+        const record = event?.record;
+        if (record && String(record.clinic_id || "") !== String(selectedClinic || "")) return;
+        maybePlayReturning(record);
         await refreshQueue();
       });
     }
 
     connectQueue();
-    const timer = setInterval(refreshQueue, 2000);
+    const timer = setInterval(refreshQueue, 15000);
 
     return () => {
       cancelled = true;
@@ -177,7 +181,7 @@ export default function DoctorPage() {
       setBusy(true);
       await ensurePocketBase();
       const waitingTicketsPage = await pb.collection('tickets').getFullList({
-        filter: waitingFilter(selectedClinic),
+        filter: `${waitingFilter(selectedClinic)} && ${createdOnLocalDayFilter()}`,
         sort: 'created',
       });
       const todayWaiting = ticketsOnLocalDate(waitingTicketsPage);

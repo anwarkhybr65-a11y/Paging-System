@@ -6,6 +6,7 @@ import { UserBar } from '../UserBar';
 import {
   doctorNameOf,
   ensurePocketBase,
+  createdOnLocalDayFilter,
   filterTicketsByDate,
   todayDateKey,
   ticketsOnLocalDate,
@@ -71,6 +72,7 @@ export default function ReceptionPage() {
       try {
         await ensurePocketBase();
         const records = await pb.collection('tickets').getFullList({
+          filter: createdOnLocalDayFilter(archiveDate || todayDateKey()),
           sort: '-created',
           expand: 'clinic_id,doctor',
         });
@@ -81,7 +83,7 @@ export default function ReceptionPage() {
     }
 
     loadTickets();
-    const timer = setInterval(loadTickets, 4000);
+    const timer = setInterval(loadTickets, 15000);
     const subscription = pb.collection('tickets').subscribe('*', loadTickets);
 
     return () => {
@@ -92,7 +94,7 @@ export default function ReceptionPage() {
         else pb.collection('tickets').unsubscribe('*');
       }).catch(() => {});
     };
-  }, []);
+  }, [archiveDate]);
 
   const handleClinicChange = (e) => {
     const clinicId = e.target.value;
@@ -292,7 +294,7 @@ export default function ReceptionPage() {
     try {
       setBusy(true);
       const clinicTicketsToday = ticketsForDoctor(await pb.collection('tickets').getFullList({
-        filter: `doctor = "${selectedDoctor}"`,
+        filter: `doctor = "${selectedDoctor}" && ${createdOnLocalDayFilter()}`,
         sort: '-created',
       }));
       const picked = chosenTicketValue(clinicTicketsToday);
@@ -339,7 +341,7 @@ export default function ReceptionPage() {
     try {
       setBusy(true);
       const clinicTicketsToday = ticketsForDoctor(await pb.collection('tickets').getFullList({
-        filter: `doctor = "${selectedDoctor}"`,
+        filter: `doctor = "${selectedDoctor}" && ${createdOnLocalDayFilter()}`,
         sort: '-created',
       }));
       const ticketValue = pickNextDailyNumber(clinicTicketsToday);
